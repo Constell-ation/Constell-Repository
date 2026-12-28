@@ -237,10 +237,10 @@ jobs:
           TWEAKS=(ready_tweaks/*)
           echo "주입할 트윅: ${TWEAKS[*]}"
 
-          # 1) 유료인증서용 (모든 확장 포함) 빌드
+          # 1) Paid (모든 확장 포함) 빌드
           cyan -i YTKACE.ipa -f "${TWEAKS[@]}" -o "$FULL_IPA"
 
-          # 2) 무료인증서용 (Safari 확장만 유지) 생성
+          # 2) Free (Safari 확장만 유지) 생성
           cp "$FULL_IPA" "$SAFARI_IPA"
           python3 - "$FULL_IPA" "$SAFARI_IPA" <<'PYEOF'
           import subprocess, sys, zipfile
@@ -258,7 +258,7 @@ jobs:
 
           full_ipa, safari_ipa = sys.argv[1], sys.argv[2]
           full_plugins = list_appex(full_ipa)
-          print(f"[유료인증서용 PlugIns ({len(full_plugins)}개)]:", full_plugins)
+          print(f"[Paid PlugIns ({len(full_plugins)}개)]:", full_plugins)
 
           to_remove = [
               d for d in full_plugins
@@ -271,7 +271,7 @@ jobs:
               subprocess.run(["zip", "-d", safari_ipa, *patterns], check=False)
 
           safari_plugins = list_appex(safari_ipa)
-          print(f"[무료인증서용 PlugIns ({len(safari_plugins)}개)]:", safari_plugins)
+          print(f"[Free PlugIns ({len(safari_plugins)}개)]:", safari_plugins)
           PYEOF
 
           ls -lh "$FULL_IPA" "$SAFARI_IPA"
@@ -289,10 +289,10 @@ jobs:
           git push origin --delete "$TAG" 2>/dev/null || true
 
           gh release create "$TAG" \
-            "${FULL_IPA}#YTKACE_${TAG}_YTBackgroundOnly(유료인증서용).ipa" \
-            "${SAFARI_IPA}#YTKACE_${TAG}_YTBackgroundOnly(무료인증서용).ipa" \
-            --title "YTKACE $YT_TAG + YTBackgroundOnly $TW_TAG" \
-            --notes "Base: ${{ env.YTKACE_REPO }} ($YT_TAG) + ${{ env.TWEAK_REPO }} ($TW_TAG) | 유료인증서용(전체 확장 포함) / 무료인증서용(Safari 확장만 포함, App ID 2개)"
+            "${FULL_IPA}#YTKace ${YT_TAG}_YTBonly ${TW_TAG} (paid).ipa" \
+            "${SAFARI_IPA}#YTKace ${YT_TAG}_YTBonly ${TW_TAG} (free).ipa" \
+            --title "YTKace ${YT_TAG}_YTBonly ${TW_TAG}" \
+            --notes "Base: ${{ env.YTKACE_REPO }} ($YT_TAG) + ${{ env.TWEAK_REPO }} ($TW_TAG) | (paid): 전체 확장 포함 / (free): Safari 확장만 포함 (App ID 2개)"
 
       - name: Update Source JSONs (apps_paid.json, apps_free.json, apps.json)
         if: steps.check.outputs.should_build == 'true'
@@ -309,7 +309,6 @@ jobs:
           full_ipa = "${{ steps.inject.outputs.full_ipa }}"
           safari_ipa = "${{ steps.inject.outputs.safari_ipa }}"
 
-          # 실제 업로드된 GitHub Release 에셋 다운로드 URL 조회
           asset_urls = {}
           try:
               req = urllib.request.Request(
@@ -408,15 +407,18 @@ jobs:
               with open(json_file, "w", encoding="utf-8") as f:
                   json.dump(source_json, f, indent=2, ensure_ascii=False)
 
+          paid_app_name = f"YTKace {yt_tag}_YTBonly {tw_tag} (paid)"
+          free_app_name = f"YTKace {yt_tag}_YTBonly {tw_tag} (free)"
+
           # 1) 유료인증서용 (모든 확장 포함) 소스
           write_source(
               "apps_paid.json",
-              "Constell YTKACE Source (유료인증서용)",
+              "Constell's Repo (Paid)",
               ".paid",
-              "YTKACE + YTBackgroundOnly (유료인증서용)",
+              paid_app_name,
               "모든 확장 프로그램 포함 (유료인증서용)",
               "최신 YTKACE에 YTBackgroundOnly를 주입하고 모든 확장 프로그램(.appex)을 유지한 유료인증서용 빌드입니다.",
-              f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag} (유료인증서용 / 전체 확장)",
+              f"{paid_app_name} - 전체 확장 포함",
               full_ipa,
               full_url
           )
@@ -424,12 +426,12 @@ jobs:
           # 2) 무료인증서용 (Safari 확장만 포함) 소스
           write_source(
               "apps_free.json",
-              "Constell YTKACE Source (무료인증서용)",
+              "Constell's Repo (Free)",
               ".free",
-              "YTKACE + YTBackgroundOnly (무료인증서용)",
+              free_app_name,
               "Safari 확장만 포함 · App ID 2개 (무료인증서용)",
               "최신 YTKACE에 YTBackgroundOnly를 주입하고 Safari 확장만 남긴 무료인증서용 빌드입니다.",
-              f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag} (무료인증서용 / Safari 확장만)",
+              f"{free_app_name} - Safari 확장만 포함",
               safari_ipa,
               safari_url
           )
@@ -437,12 +439,12 @@ jobs:
           # 3) 기존 apps.json 호환 유지 (무료인증서용 기본)
           write_source(
               "apps.json",
-              "Constell YTKACE Source",
+              "Constell's Repo (Free)",
               "",
-              "YTKACE + YTBackgroundOnly (무료인증서용)",
+              free_app_name,
               "Safari 확장만 포함 · App ID 2개 (무료인증서용)",
               "최신 YTKACE에 YTBackgroundOnly를 주입하고 Safari 확장만 남긴 무료인증서용 빌드입니다.",
-              f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag} (무료인증서용 / Safari 확장만)",
+              f"{free_app_name} - Safari 확장만 포함",
               safari_ipa,
               safari_url
           )
