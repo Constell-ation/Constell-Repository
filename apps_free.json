@@ -1,12 +1,12 @@
 {
-  "name": "Constell YTKACE Source (무료인증서용)",
+  "name": "Constell's Repo (Free)",
   "identifier": "com.github.constell-ation.constell-repository.free",
   "sourceURL": "https://raw.githubusercontent.com/Constell-ation/Constell-Repository/main/apps_free.json",
   "iconURL": "https://github.com/Constell-ation.png",
   "website": "https://github.com/Constell-ation/Constell-Repository",
   "apps": [
     {
-      "name": "YTKACE + YTBackgroundOnly (무료인증서용)",
+      "name": "YTKace v1.3.2_YTBonly v3.3.1 (free)",
       "bundleIdentifier": "com.google.ios.youtube",
       "developerName": "itzzace + hooray804",
       "iconURL": "https://github.com/Constell-ation.png",
@@ -16,8 +16,8 @@
       "versions": [
         {
           "version": "21.51.1",
-          "date": "2026-12-28T07:22:08Z",
-          "localizedDescription": "YTKACE v1.3.2 + YTBackgroundOnly v3.3.1 (무료인증서용 / Safari 확장만)",
+          "date": "2026-12-28T07:42:22Z",
+          "localizedDescription": "YTKace v1.3.2_YTBonly v3.3.1 (free) - Safari 확장만 포함",
           "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly_SafariOnly.ipa",
           "size": 141027368
         }
@@ -25,7 +25,7 @@
       "appPermissions": {},
       "screenshotURLs": [],
       "version": "21.51.1",
-      "versionDate": "2026-12-28T07:22:08Z",
+      "versionDate": "2026-12-28T07:42:22Z",
       "size": 141027368,
       "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly_SafariOnly.ipa"
     }
