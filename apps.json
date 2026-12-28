@@ -6,14 +6,21 @@
   "website": "https://github.com/Constell-ation/Constell-Repository",
   "apps": [
     {
-      "name": "YTKACE + YTBackgroundOnly",
+      "name": "YTKACE + YTBackgroundOnly (무료인증서용)",
       "bundleIdentifier": "com.google.ios.youtube",
       "developerName": "itzzace + hooray804",
       "iconURL": "https://github.com/Constell-ation.png",
-      "localizedDescription": "최신 YTKACE에 최신 YTBackgroundOnly를 자동 주입한 빌드입니다.",
-      "subtitle": "YouTube enhanced with YTKACE & YTBackgroundOnly",
+      "localizedDescription": "최신 YTKACE에 YTBackgroundOnly를 주입하고 Safari 확장만 남긴 무료인증서용 빌드입니다.",
+      "subtitle": "Safari 확장만 포함 · App ID 2개 (무료인증서용)",
       "tintColor": "FF0000",
       "versions": [
+        {
+          "version": "21.51.1",
+          "date": "2026-12-28T07:22:08Z",
+          "localizedDescription": "YTKACE v1.3.2 + YTBackgroundOnly v3.3.1 (무료인증서용 / Safari 확장만)",
+          "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly_SafariOnly.ipa",
+          "size": 141027368
+        },
         {
           "version": "21.51.1",
           "date": "2026-12-28T07:10:37Z",
@@ -25,9 +32,9 @@
       "appPermissions": {},
       "screenshotURLs": [],
       "version": "21.51.1",
-      "versionDate": "2026-12-28T07:10:37Z",
+      "versionDate": "2026-12-28T07:22:08Z",
       "size": 141027368,
-      "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly.ipa"
+      "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly_SafariOnly.ipa"
     }
   ]
 }
