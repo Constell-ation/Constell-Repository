@@ -1,46 +1,33 @@
 {
   "name": "Constell YTKACE Source",
-  "subtitle": "YTKACE + YTBackgroundOnly Auto-Built Source",
-  "description": "최신 YTKACE에 최신 YTBackgroundOnly를 자동 주입한 소스입니다.",
   "identifier": "com.github.constell-ation.constell-repository",
   "sourceURL": "https://raw.githubusercontent.com/Constell-ation/Constell-Repository/main/apps.json",
-  "website": "https://github.com/Constell-ation/Constell-Repository",
   "iconURL": "https://github.com/Constell-ation.png",
-  "tintColor": "#FF0000",
-  "featuredApps": [
-    "com.google.ios.youtube"
-  ],
+  "website": "https://github.com/Constell-ation/Constell-Repository",
   "apps": [
     {
       "name": "YTKACE + YTBackgroundOnly",
       "bundleIdentifier": "com.google.ios.youtube",
       "developerName": "itzzace + hooray804",
-      "subtitle": "YouTube enhanced with YTKACE & YTBackgroundOnly",
-      "localizedDescription": "최신 YTKACE에 최신 YTBackgroundOnly를 자동 주입한 빌드입니다.",
       "iconURL": "https://github.com/Constell-ation.png",
-      "tintColor": "#FF0000",
-      "version": "21.51.1",
-      "versionDate": "2026-12-28T04:42:05Z",
-      "versionDescription": "YTKACE v1.3.2 + YTBackgroundOnly v3.3.1",
-      "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly.ipa",
-      "size": 140978783,
-      "screenshotURLs": [],
-      "appPermissions": {
-        "entitlements": [],
-        "privacy": {}
-      },
+      "localizedDescription": "최신 YTKACE에 최신 YTBackgroundOnly를 자동 주입한 빌드입니다.",
+      "subtitle": "YouTube enhanced with YTKACE & YTBackgroundOnly",
+      "tintColor": "FF0000",
       "versions": [
         {
           "version": "21.51.1",
-          "buildVersion": "21.51.1",
-          "date": "2026-12-28T04:42:05Z",
+          "date": "2026-12-28T05:04:54Z",
           "localizedDescription": "YTKACE v1.3.2 + YTBackgroundOnly v3.3.1",
           "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly.ipa",
-          "size": 140978783,
-          "minOSVersion": "17.0"
+          "size": 140978783
         }
-      ]
+      ],
+      "appPermissions": {},
+      "screenshotURLs": [],
+      "version": "21.51.1",
+      "versionDate": "2026-12-28T05:04:54Z",
+      "size": 140978783,
+      "downloadURL": "https://github.com/Constell-ation/Constell-Repository/releases/download/v1.3.2_v3.3.1/YTKACE_v1.3.2_v3.3.1_YTBackgroundOnly.ipa"
     }
-  ],
-  "news": []
+  ]
 }
