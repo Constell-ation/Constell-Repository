@@ -68,7 +68,6 @@ jobs:
                   return json.loads(resp.read().decode())
 
           def find_latest_file(repo, extensions, score_fn):
-              # 1) Releases(최신순, Pre-release 포함)에서 우선 탐색
               try:
                   releases = gh_json(f"https://api.github.com/repos/{repo}/releases?per_page=10")
                   for rel in releases:
@@ -85,7 +84,6 @@ jobs:
               except urllib.error.HTTPError:
                   pass
 
-              # 2) Releases에 없으면 저장소 코드(파일 트리)에서 탐색
               commit = gh_json(f"https://api.github.com/repos/{repo}/commits/HEAD")
               sha = commit["sha"]
               tree = gh_json(f"https://api.github.com/repos/{repo}/git/trees/{sha}?recursive=1")
@@ -101,7 +99,6 @@ jobs:
               raw_url = f"https://raw.githubusercontent.com/{repo}/{sha}/{encoded_path}"
               return sha[:7], raw_url, os.path.basename(best_path)
 
-          # YTKACE 최신 .ipa 선택 기준
           ios_target = os.environ["IOS_TARGET"]
           def score_ytkace(name):
               n = name.lower()
@@ -116,7 +113,6 @@ jobs:
                       s += 20
               return s
 
-          # YTBackgroundOnly 최신 파일 선택 기준
           def score_tweak(name):
               n = name.lower()
               s = 0
@@ -267,13 +263,14 @@ jobs:
             --title "YTKACE $YT_TAG + YTBackgroundOnly $TW_TAG" \
             --notes "Base: ${{ env.YTKACE_REPO }} ($YT_TAG) + ${{ env.TWEAK_REPO }} ($TW_TAG)"
 
-      - name: Update apps.json (SideStore / BariStore Source)
+      - name: Update apps.json (Feather / SideStore / LiveContainer / BariStore)
         if: steps.check.outputs.should_build == 'true'
         run: |
           python3 - <<'PYEOF'
           import datetime, json, os, plistlib, zipfile
 
           repo = os.environ["REPO"]
+          owner = repo.split("/")[0]
           branch = os.environ["BRANCH"]
           tag = "${{ steps.check.outputs.tag }}"
           yt_tag = "${{ steps.check.outputs.yt_tag }}"
@@ -295,25 +292,35 @@ jobs:
           version = plist["CFBundleShortVersionString"]
           build_version = plist.get("CFBundleVersion", version)
           min_os = plist.get("MinimumOSVersion", "16.0")
-          today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+          now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
           download_url = f"https://github.com/{repo}/releases/download/{tag}/{out_ipa}"
           source_url = f"https://raw.githubusercontent.com/{repo}/{branch}/apps.json"
+          icon_url = (
+              f"https://raw.githubusercontent.com/{repo}/{branch}/icon.png"
+              if os.path.exists("icon.png")
+              else f"https://github.com/{owner}.png"
+          )
 
           versions = []
           if os.path.exists("apps.json"):
               try:
                   old = json.load(open("apps.json", "r", encoding="utf-8"))
-                  versions = old.get("apps", [{}])[0].get("versions", [])
+                  for v in old.get("apps", [{}])[0].get("versions", []):
+                      if v.get("downloadURL") == download_url:
+                          continue
+                      if "date" in v and "T" not in str(v["date"]):
+                          v["date"] = f"{v['date']}T00:00:00Z"
+                      versions.append(v)
               except Exception:
                   versions = []
 
-          versions = [v for v in versions if v.get("downloadURL") != download_url]
+          desc = f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag}"
           versions.insert(0, {
               "version": version,
               "buildVersion": build_version,
-              "date": today,
-              "localizedDescription": f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag}",
+              "date": now_iso,
+              "localizedDescription": desc,
               "downloadURL": download_url,
               "size": size,
               "minOSVersion": min_os
@@ -326,18 +333,31 @@ jobs:
               "developerName": "itzzace + hooray804",
               "subtitle": "YouTube enhanced with YTKACE & YTBackgroundOnly",
               "localizedDescription": "최신 YTKACE에 최신 YTBackgroundOnly를 자동 주입한 빌드입니다.",
+              "iconURL": icon_url,
               "tintColor": "#FF0000",
+              "version": version,
+              "versionDate": now_iso,
+              "versionDescription": desc,
+              "downloadURL": download_url,
               "size": size,
-              "versions": versions,
-              "permissions": []
+              "screenshotURLs": [],
+              "appPermissions": {
+                  "entitlements": [],
+                  "privacy": {}
+              },
+              "versions": versions
           }
-          if os.path.exists("icon.png"):
-              app_entry["iconURL"] = f"https://raw.githubusercontent.com/{repo}/{branch}/icon.png"
 
           source_json = {
               "name": "Constell YTKACE Source",
+              "subtitle": "YTKACE + YTBackgroundOnly Auto-Built Source",
+              "description": "최신 YTKACE에 최신 YTBackgroundOnly를 자동 주입한 소스입니다.",
               "identifier": f"com.github.{repo.replace('/', '.').lower()}",
               "sourceURL": source_url,
+              "website": f"https://github.com/{repo}",
+              "iconURL": icon_url,
+              "tintColor": "#FF0000",
+              "featuredApps": [bundle_id],
               "apps": [app_entry],
               "news": []
           }
