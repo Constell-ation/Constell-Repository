@@ -13,6 +13,14 @@ on:
         options:
           - 'ios17+'
           - 'ios16'
+      extensions_mode:
+        description: '플러그인(.appex) 처리 방식'
+        type: choice
+        default: 'keep_safari_only'
+        options:
+          - 'keep_safari_only'
+          - 'keep_all'
+          - 'remove_all'
       ytkace_repo:
         description: 'YTKACE GitHub 저장소 (계정/저장소명)'
         type: string
@@ -21,10 +29,6 @@ on:
         description: 'YTBackgroundOnly GitHub 저장소 (계정/저장소명)'
         type: string
         default: 'hooray804/YTBackgroundOnly'
-      remove_extensions:
-        description: '확장 앱(.appex) 제거 (SideStore/BariStore 단독 설치 시 App ID 절약)'
-        type: boolean
-        default: false
       force_rebuild:
         description: '같은 버전이어도 강제 재빌드'
         type: boolean
@@ -41,9 +45,9 @@ jobs:
       REPO: ${{ github.repository }}
       BRANCH: ${{ github.ref_name }}
       IOS_TARGET: ${{ inputs.ios_target || 'ios17+' }}
+      EXT_MODE: ${{ inputs.extensions_mode || 'keep_safari_only' }}
       YTKACE_REPO: ${{ inputs.ytkace_repo || 'itzzace/ytkace' }}
       TWEAK_REPO: ${{ inputs.tweak_repo || 'hooray804/YTBackgroundOnly' }}
-      REMOVE_EXT: ${{ inputs.remove_extensions || 'false' }}
       FORCE_REBUILD: ${{ inputs.force_rebuild || 'false' }}
 
     steps:
@@ -170,7 +174,7 @@ jobs:
         id: inject
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils tar
+          sudo apt-get install -y binutils tar zip
           pipx install https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
           export PATH="$HOME/.local/bin:$PATH"
 
@@ -241,11 +245,53 @@ jobs:
           echo "주입할 트윅: ${TWEAKS[*]}"
 
           CYAN_ARGS=(-i YTKACE.ipa -f "${TWEAKS[@]}" -o "$OUT_IPA")
-          if [ "$REMOVE_EXT" = "true" ]; then
+          if [ "$EXT_MODE" = "remove_all" ]; then
             CYAN_ARGS+=(-e)
           fi
 
           cyan "${CYAN_ARGS[@]}"
+
+          # keep_safari_only 모드일 때 Safari 확장만 남기고 나머지 불필요한 .appex만 제거
+          python3 - "$OUT_IPA" "$EXT_MODE" <<'PYEOF'
+          import subprocess, sys, zipfile
+
+          ipa_path, mode = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(ipa_path, "r") as zf:
+              appex_dirs = sorted({
+                  "/".join(name.split("/")[:4])
+                  for name in zf.namelist()
+                  if len(name.split("/")) >= 4
+                  and name.startswith("Payload/")
+                  and name.split("/")[2] == "PlugIns"
+                  and name.split("/")[3].endswith(".appex")
+              })
+
+          print(f"[원본 포함 PlugIns ({len(appex_dirs)}개)]:", appex_dirs)
+
+          if mode == "keep_safari_only" and appex_dirs:
+              to_remove = [
+                  d for d in appex_dirs
+                  if not any(k in d.lower() for k in ("safari", "openyoutube", "openin"))
+              ]
+              if to_remove:
+                  patterns = []
+                  for d in to_remove:
+                      patterns.extend([f"{d}/*", f"{d}/"])
+                  print(f"[제거 대상 PlugIns ({len(to_remove)}개)]:", to_remove)
+                  subprocess.run(["zip", "-d", ipa_path, *patterns], check=False)
+
+              with zipfile.ZipFile(ipa_path, "r") as zf:
+                  remaining = sorted({
+                      "/".join(name.split("/")[:4])
+                      for name in zf.namelist()
+                      if len(name.split("/")) >= 4
+                      and name.startswith("Payload/")
+                      and name.split("/")[2] == "PlugIns"
+                      and name.split("/")[3].endswith(".appex")
+                  })
+              print(f"[최종 남은 PlugIns ({len(remaining)}개)]:", remaining)
+          PYEOF
+
           ls -lh "$OUT_IPA"
 
       - name: Publish GitHub Release
@@ -261,7 +307,7 @@ jobs:
 
           gh release create "$TAG" "$OUT_IPA" \
             --title "YTKACE $YT_TAG + YTBackgroundOnly $TW_TAG" \
-            --notes "Base: ${{ env.YTKACE_REPO }} ($YT_TAG) + ${{ env.TWEAK_REPO }} ($TW_TAG)"
+            --notes "Base: ${{ env.YTKACE_REPO }} ($YT_TAG) + ${{ env.TWEAK_REPO }} ($TW_TAG) / Extensions: ${{ env.EXT_MODE }}"
 
       - name: Update apps.json (Feather / SideStore / LiveContainer / BariStore)
         if: steps.check.outputs.should_build == 'true'
