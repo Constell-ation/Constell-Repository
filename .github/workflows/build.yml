@@ -13,14 +13,6 @@ on:
         options:
           - 'ios17+'
           - 'ios16'
-      extensions_mode:
-        description: '플러그인(.appex) 처리 방식'
-        type: choice
-        default: 'keep_safari_only'
-        options:
-          - 'keep_safari_only'
-          - 'keep_all'
-          - 'remove_all'
       ytkace_repo:
         description: 'YTKACE GitHub 저장소 (계정/저장소명)'
         type: string
@@ -45,7 +37,6 @@ jobs:
       REPO: ${{ github.repository }}
       BRANCH: ${{ github.ref_name }}
       IOS_TARGET: ${{ inputs.ios_target || 'ios17+' }}
-      EXT_MODE: ${{ inputs.extensions_mode || 'keep_safari_only' }}
       YTKACE_REPO: ${{ inputs.ytkace_repo || 'itzzace/ytkace' }}
       TWEAK_REPO: ${{ inputs.tweak_repo || 'hooray804/YTBackgroundOnly' }}
       FORCE_REBUILD: ${{ inputs.force_rebuild || 'false' }}
@@ -169,7 +160,7 @@ jobs:
             echo "should_build=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install cyan, extract tweak & build IPA
+      - name: Install cyan, extract tweak & build 2 IPAs (Paid + Free)
         if: steps.check.outputs.should_build == 'true'
         id: inject
         run: |
@@ -179,8 +170,10 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
 
           TAG="${{ steps.check.outputs.tag }}"
-          OUT_IPA="YTKACE_${TAG}_YTBackgroundOnly.ipa"
-          echo "out_ipa=$OUT_IPA" >> "$GITHUB_OUTPUT"
+          FULL_IPA="YTKACE_${TAG}_YTBackgroundOnly_Full.ipa"
+          SAFARI_IPA="YTKACE_${TAG}_YTBackgroundOnly_SafariOnly.ipa"
+          echo "full_ipa=$FULL_IPA" >> "$GITHUB_OUTPUT"
+          echo "safari_ipa=$SAFARI_IPA" >> "$GITHUB_OUTPUT"
 
           curl -fL -o YTKACE.ipa "${{ steps.check.outputs.ipa_url }}"
           mkdir -p downloaded_tweak ready_tweaks
@@ -244,44 +237,17 @@ jobs:
           TWEAKS=(ready_tweaks/*)
           echo "주입할 트윅: ${TWEAKS[*]}"
 
-          CYAN_ARGS=(-i YTKACE.ipa -f "${TWEAKS[@]}" -o "$OUT_IPA")
-          if [ "$EXT_MODE" = "remove_all" ]; then
-            CYAN_ARGS+=(-e)
-          fi
+          # 1) 유료인증서용 (모든 확장 포함) 빌드
+          cyan -i YTKACE.ipa -f "${TWEAKS[@]}" -o "$FULL_IPA"
 
-          cyan "${CYAN_ARGS[@]}"
-
-          # keep_safari_only 모드일 때 Safari 확장만 남기고 나머지 불필요한 .appex만 제거
-          python3 - "$OUT_IPA" "$EXT_MODE" <<'PYEOF'
+          # 2) 무료인증서용 (Safari 확장만 유지) 생성
+          cp "$FULL_IPA" "$SAFARI_IPA"
+          python3 - "$FULL_IPA" "$SAFARI_IPA" <<'PYEOF'
           import subprocess, sys, zipfile
 
-          ipa_path, mode = sys.argv[1], sys.argv[2]
-          with zipfile.ZipFile(ipa_path, "r") as zf:
-              appex_dirs = sorted({
-                  "/".join(name.split("/")[:4])
-                  for name in zf.namelist()
-                  if len(name.split("/")) >= 4
-                  and name.startswith("Payload/")
-                  and name.split("/")[2] == "PlugIns"
-                  and name.split("/")[3].endswith(".appex")
-              })
-
-          print(f"[원본 포함 PlugIns ({len(appex_dirs)}개)]:", appex_dirs)
-
-          if mode == "keep_safari_only" and appex_dirs:
-              to_remove = [
-                  d for d in appex_dirs
-                  if not any(k in d.lower() for k in ("safari", "openyoutube", "openin"))
-              ]
-              if to_remove:
-                  patterns = []
-                  for d in to_remove:
-                      patterns.extend([f"{d}/*", f"{d}/"])
-                  print(f"[제거 대상 PlugIns ({len(to_remove)}개)]:", to_remove)
-                  subprocess.run(["zip", "-d", ipa_path, *patterns], check=False)
-
-              with zipfile.ZipFile(ipa_path, "r") as zf:
-                  remaining = sorted({
+          def list_appex(ipa):
+              with zipfile.ZipFile(ipa, "r") as zf:
+                  return sorted({
                       "/".join(name.split("/")[:4])
                       for name in zf.namelist()
                       if len(name.split("/")) >= 4
@@ -289,31 +255,50 @@ jobs:
                       and name.split("/")[2] == "PlugIns"
                       and name.split("/")[3].endswith(".appex")
                   })
-              print(f"[최종 남은 PlugIns ({len(remaining)}개)]:", remaining)
+
+          full_ipa, safari_ipa = sys.argv[1], sys.argv[2]
+          full_plugins = list_appex(full_ipa)
+          print(f"[유료인증서용 PlugIns ({len(full_plugins)}개)]:", full_plugins)
+
+          to_remove = [
+              d for d in full_plugins
+              if not any(k in d.lower() for k in ("safari", "openyoutube", "openin"))
+          ]
+          if to_remove:
+              patterns = []
+              for d in to_remove:
+                  patterns.extend([f"{d}/*", f"{d}/"])
+              subprocess.run(["zip", "-d", safari_ipa, *patterns], check=False)
+
+          safari_plugins = list_appex(safari_ipa)
+          print(f"[무료인증서용 PlugIns ({len(safari_plugins)}개)]:", safari_plugins)
           PYEOF
 
-          ls -lh "$OUT_IPA"
+          ls -lh "$FULL_IPA" "$SAFARI_IPA"
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release (2 IPAs)
         if: steps.check.outputs.should_build == 'true'
         run: |
           TAG="${{ steps.check.outputs.tag }}"
           YT_TAG="${{ steps.check.outputs.yt_tag }}"
           TW_TAG="${{ steps.check.outputs.tweak_tag }}"
-          OUT_IPA="${{ steps.inject.outputs.out_ipa }}"
+          FULL_IPA="${{ steps.inject.outputs.full_ipa }}"
+          SAFARI_IPA="${{ steps.inject.outputs.safari_ipa }}"
 
           gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
           git push origin --delete "$TAG" 2>/dev/null || true
 
-          gh release create "$TAG" "$OUT_IPA" \
+          gh release create "$TAG" \
+            "${FULL_IPA}#YTKACE_${TAG}_YTBackgroundOnly(유료인증서용).ipa" \
+            "${SAFARI_IPA}#YTKACE_${TAG}_YTBackgroundOnly(무료인증서용).ipa" \
             --title "YTKACE $YT_TAG + YTBackgroundOnly $TW_TAG" \
-            --notes "Base: ${{ env.YTKACE_REPO }} ($YT_TAG) + ${{ env.TWEAK_REPO }} ($TW_TAG) / Extensions: ${{ env.EXT_MODE }}"
+            --notes "Base: ${{ env.YTKACE_REPO }} ($YT_TAG) + ${{ env.TWEAK_REPO }} ($TW_TAG) | 유료인증서용(전체 확장 포함) / 무료인증서용(Safari 확장만 포함, App ID 2개)"
 
-      - name: Update apps.json (Feather / SideStore / LiveContainer / BariStore)
+      - name: Update Source JSONs (apps_paid.json, apps_free.json, apps.json)
         if: steps.check.outputs.should_build == 'true'
         run: |
           python3 - <<'PYEOF'
-          import datetime, json, os, plistlib, zipfile
+          import datetime, json, os, plistlib, urllib.request, zipfile
 
           repo = os.environ["REPO"]
           owner = repo.split("/")[0]
@@ -321,10 +306,30 @@ jobs:
           tag = "${{ steps.check.outputs.tag }}"
           yt_tag = "${{ steps.check.outputs.yt_tag }}"
           tw_tag = "${{ steps.check.outputs.tweak_tag }}"
-          out_ipa = "${{ steps.inject.outputs.out_ipa }}"
-          size = os.path.getsize(out_ipa)
+          full_ipa = "${{ steps.inject.outputs.full_ipa }}"
+          safari_ipa = "${{ steps.inject.outputs.safari_ipa }}"
 
-          with zipfile.ZipFile(out_ipa, "r") as zf:
+          # 실제 업로드된 GitHub Release 에셋 다운로드 URL 조회
+          asset_urls = {}
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
+                  headers={
+                      "User-Agent": "GitHubActions",
+                      "Authorization": f"Bearer {os.environ['GH_TOKEN']}"
+                  }
+              )
+              with urllib.request.urlopen(req) as resp:
+                  rel_data = json.loads(resp.read().decode())
+              for a in rel_data.get("assets", []):
+                  asset_urls[a["name"]] = a["browser_download_url"]
+          except Exception:
+              pass
+
+          full_url = asset_urls.get(full_ipa, f"https://github.com/{repo}/releases/download/{tag}/{full_ipa}")
+          safari_url = asset_urls.get(safari_ipa, f"https://github.com/{repo}/releases/download/{tag}/{safari_ipa}")
+
+          with zipfile.ZipFile(full_ipa, "r") as zf:
               plist_path = next(
                   name for name in zf.namelist()
                   if len(name.split("/")) == 3
@@ -337,79 +342,116 @@ jobs:
           bundle_id = plist["CFBundleIdentifier"]
           version = str(plist["CFBundleShortVersionString"])
           now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-          download_url = f"https://github.com/{repo}/releases/download/{tag}/{out_ipa}"
-          source_url = f"https://raw.githubusercontent.com/{repo}/{branch}/apps.json"
           icon_url = (
               f"https://raw.githubusercontent.com/{repo}/{branch}/icon.png"
               if os.path.exists("icon.png")
               else f"https://github.com/{owner}.png"
           )
 
-          versions = []
-          if os.path.exists("apps.json"):
-              try:
-                  old = json.load(open("apps.json", "r", encoding="utf-8"))
-                  for v in old.get("apps", [{}])[0].get("versions", []):
-                      if v.get("downloadURL") == download_url:
-                          continue
-                      d = str(v.get("date", now_iso))
-                      if "T" not in d:
-                          d = f"{d}T00:00:00Z"
-                      versions.append({
-                          "version": str(v.get("version", version)),
-                          "date": d,
-                          "localizedDescription": str(v.get("localizedDescription", "")),
-                          "downloadURL": str(v["downloadURL"]),
-                          "size": int(v.get("size", size))
-                      })
-              except Exception:
-                  versions = []
+          def write_source(json_file, source_name, id_suffix, app_name, subtitle, full_desc, ver_desc, ipa_path, dl_url):
+              size = os.path.getsize(ipa_path)
+              versions = []
+              if os.path.exists(json_file):
+                  try:
+                      old = json.load(open(json_file, "r", encoding="utf-8"))
+                      for v in old.get("apps", [{}])[0].get("versions", []):
+                          if v.get("downloadURL") == dl_url:
+                              continue
+                          d = str(v.get("date", now_iso))
+                          if "T" not in d:
+                              d = f"{d}T00:00:00Z"
+                          versions.append({
+                              "version": str(v.get("version", version)),
+                              "date": d,
+                              "localizedDescription": str(v.get("localizedDescription", "")),
+                              "downloadURL": str(v["downloadURL"]),
+                              "size": int(v.get("size", size))
+                          })
+                  except Exception:
+                      versions = []
 
-          desc = f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag}"
-          versions.insert(0, {
-              "version": version,
-              "date": now_iso,
-              "localizedDescription": desc,
-              "downloadURL": download_url,
-              "size": size
-          })
-          versions = versions[:5]
+              versions.insert(0, {
+                  "version": version,
+                  "date": now_iso,
+                  "localizedDescription": ver_desc,
+                  "downloadURL": dl_url,
+                  "size": size
+              })
+              versions = versions[:5]
 
-          app_entry = {
-              "name": "YTKACE + YTBackgroundOnly",
-              "bundleIdentifier": bundle_id,
-              "developerName": "itzzace + hooray804",
-              "iconURL": icon_url,
-              "localizedDescription": "최신 YTKACE에 최신 YTBackgroundOnly를 자동 주입한 빌드입니다.",
-              "subtitle": "YouTube enhanced with YTKACE & YTBackgroundOnly",
-              "tintColor": "FF0000",
-              "versions": versions,
-              "appPermissions": {},
-              "screenshotURLs": [],
-              "version": version,
-              "versionDate": now_iso,
-              "size": size,
-              "downloadURL": download_url
-          }
+              app_entry = {
+                  "name": app_name,
+                  "bundleIdentifier": bundle_id,
+                  "developerName": "itzzace + hooray804",
+                  "iconURL": icon_url,
+                  "localizedDescription": full_desc,
+                  "subtitle": subtitle,
+                  "tintColor": "FF0000",
+                  "versions": versions,
+                  "appPermissions": {},
+                  "screenshotURLs": [],
+                  "version": version,
+                  "versionDate": now_iso,
+                  "size": size,
+                  "downloadURL": dl_url
+              }
 
-          source_json = {
-              "name": "Constell YTKACE Source",
-              "identifier": f"com.github.{repo.replace('/', '.').lower()}",
-              "sourceURL": source_url,
-              "iconURL": icon_url,
-              "website": f"https://github.com/{repo}",
-              "apps": [app_entry]
-          }
+              source_json = {
+                  "name": source_name,
+                  "identifier": f"com.github.{repo.replace('/', '.').lower()}{id_suffix}",
+                  "sourceURL": f"https://raw.githubusercontent.com/{repo}/{branch}/{json_file}",
+                  "iconURL": icon_url,
+                  "website": f"https://github.com/{repo}",
+                  "apps": [app_entry]
+              }
 
-          with open("apps.json", "w", encoding="utf-8") as f:
-              json.dump(source_json, f, indent=2, ensure_ascii=False)
+              with open(json_file, "w", encoding="utf-8") as f:
+                  json.dump(source_json, f, indent=2, ensure_ascii=False)
+
+          # 1) 유료인증서용 (모든 확장 포함) 소스
+          write_source(
+              "apps_paid.json",
+              "Constell YTKACE Source (유료인증서용)",
+              ".paid",
+              "YTKACE + YTBackgroundOnly (유료인증서용)",
+              "모든 확장 프로그램 포함 (유료인증서용)",
+              "최신 YTKACE에 YTBackgroundOnly를 주입하고 모든 확장 프로그램(.appex)을 유지한 유료인증서용 빌드입니다.",
+              f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag} (유료인증서용 / 전체 확장)",
+              full_ipa,
+              full_url
+          )
+
+          # 2) 무료인증서용 (Safari 확장만 포함) 소스
+          write_source(
+              "apps_free.json",
+              "Constell YTKACE Source (무료인증서용)",
+              ".free",
+              "YTKACE + YTBackgroundOnly (무료인증서용)",
+              "Safari 확장만 포함 · App ID 2개 (무료인증서용)",
+              "최신 YTKACE에 YTBackgroundOnly를 주입하고 Safari 확장만 남긴 무료인증서용 빌드입니다.",
+              f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag} (무료인증서용 / Safari 확장만)",
+              safari_ipa,
+              safari_url
+          )
+
+          # 3) 기존 apps.json 호환 유지 (무료인증서용 기본)
+          write_source(
+              "apps.json",
+              "Constell YTKACE Source",
+              "",
+              "YTKACE + YTBackgroundOnly (무료인증서용)",
+              "Safari 확장만 포함 · App ID 2개 (무료인증서용)",
+              "최신 YTKACE에 YTBackgroundOnly를 주입하고 Safari 확장만 남긴 무료인증서용 빌드입니다.",
+              f"YTKACE {yt_tag} + YTBackgroundOnly {tw_tag} (무료인증서용 / Safari 확장만)",
+              safari_ipa,
+              safari_url
+          )
           PYEOF
 
-      - name: Commit and push apps.json
+      - name: Commit and push Source JSONs
         if: steps.check.outputs.should_build == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apps.json
-          git diff --cached --quiet || (git commit -m "Update apps.json (${{ steps.check.outputs.tag }})" && git push)
+          git add apps.json apps_paid.json apps_free.json
+          git diff --cached --quiet || (git commit -m "Update sources (${{ steps.check.outputs.tag }})" && git push)
